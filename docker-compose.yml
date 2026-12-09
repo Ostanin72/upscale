@@ -1,0 +1,40 @@
+# docker-compose.yml
+networks:
+  dev_network:
+
+services:
+
+
+  redis:
+    image: redis:7.4.7
+    ports:
+      - "6379:6379"
+    networks:
+      dev_network:
+        aliases:
+          - db-redis
+
+
+  app:
+    build:
+      context: .
+    environment:
+      CELERY_BROKER: "redis://db-redis:6379/0"
+
+    ports:
+      - "5000:5000"
+    container_name: app
+    networks:
+      dev_network:
+        aliases:
+          - flask
+
+  celery:
+    build:
+      context: .
+      dockerfile: Dockerfile.celery
+    environment:
+      CELERY_BROKER: "redis://db-redis:6379/0"
+    container_name: celery
+    networks:
+      dev_network:
