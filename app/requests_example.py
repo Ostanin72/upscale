@@ -35,7 +35,7 @@ def upscale_image(
 def wait_for_result(
         api_url: str,
         task_id: str,
-        poll_interval: float = 1.0,
+        poll_interval: float = 5.0,
         max_wait: int = 300
 ) -> str:
     """Опрашивает статус, возвращает ссылку на готовый файл."""

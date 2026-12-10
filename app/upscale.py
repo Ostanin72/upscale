@@ -36,20 +36,3 @@ def upscale(image_bytes: bytes) -> bytes:
     if not ok:
         raise ValueError("Не удалось закодировать результат")
     return encoded.tobytes()
-
-
-def example():
-    with open("../images/lama_300px.png", "rb") as f:
-        out = upscale(f.read())
-    with open("../images/lama_600px.png", "wb") as f:
-        f.write(out)
-
-    ## чтобы не сохранять файлы изображений на диск возвращаем байты,
-    # которые в дальнейшем можно использовать для передачи, сохранения в БД
-    # или выводе на HTML-страницу
-    # print(len(out))
-    # return out
-
-
-if __name__ == "__main__":
-    example()

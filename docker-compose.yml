@@ -9,32 +9,74 @@ services:
     image: redis:7.4.7
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
     networks:
       dev_network:
         aliases:
           - db-redis
 
 
+  mongo:
+    image: mongo:4.4.14
+    restart: always
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      dev_network:
+        aliases:
+          - db-mongo
+    healthcheck:
+      test: ["CMD-SHELL", "mongo --quiet --eval 'db.adminCommand(\"ping\")'"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
   app:
     build:
       context: .
     environment:
-      CELERY_BROKER: "redis://db-redis:6379/0"
+      MONGO_DSN: ${MONGO_DSN}
+      CELERY_BROKER: ${CELERY_BROKER}
 
     ports:
       - "5000:5000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+
     container_name: app
+
     networks:
       dev_network:
-        aliases:
-          - flask
+
 
   celery:
     build:
       context: .
       dockerfile: Dockerfile.celery
     environment:
-      CELERY_BROKER: "redis://db-redis:6379/0"
+      MONGO_DSN: ${MONGO_DSN}
+      CELERY_BROKER: ${CELERY_BROKER}
+    depends_on:
+      redis:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
     container_name: celery
     networks:
       dev_network:

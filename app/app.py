@@ -2,31 +2,53 @@
 import base64
 from io import BytesIO
 
-from flask import Flask, jsonify, request, send_file
+import nanoid
+from flask import Flask, jsonify, request, send_file, Response
+from flask_pymongo import PyMongo
 
-from app.celery_app import celery, upscale_task
+from app import config
+from app.celery_app import celery_app, upscale_task, get_task
 
 UPLOAD_KEY = "image"
 
 app = Flask('app')
-app.config["UPLOAD_FOLDER"] = "uploads"  # не используется, оставлено для совместимости
+mongo = PyMongo(app, uri=config.MONGO_DSN)
+celery_app.conf.update(app.config)
 
+class ContextTask(celery_app.Task):
+    def __call__(self, *args, **kwargs):
+        with app.app_context():
+            return self.run(*args, **kwargs)
+
+
+celery_app.Task = ContextTask
+
+
+def save_image() -> tuple[str | None, tuple[Response, int] | None]:
+    """Принимает файл с изображением и возвращает id файла в Mongo"""
+    if UPLOAD_KEY not in request.files:
+        return None, (jsonify({"error": "Поле 'image' обязательно"}), 400)
+
+    image = request.files[UPLOAD_KEY]
+    data = image.read()
+    if not data:
+        return  None, (jsonify({"error": "Пустой файл"}), 400)
+
+    filename = f"{nanoid.generate()}_{image.filename}"
+    return str(mongo.save_file(filename, BytesIO(data))), None
 
 
 @app.post("/upscale")
 def create_task():
     """Принимает файл с изображением и возвращает id задачи"""
-    if UPLOAD_KEY not in request.files:
-        return jsonify({"error": "Поле 'image' обязательно"}), 400
-
-    f = request.files[UPLOAD_KEY]
-    data = f.read()
-    if not data:
-        return jsonify({"error": "Пустой файл"}), 400
-
-    task = upscale_task.delay(data)
-    return jsonify({"task_id": task.id}), 202
-
+    try:
+        image_id, err = save_image()
+        if err:
+            return err
+        task = upscale_task.delay(image_id)
+        return jsonify({"task_id": task.id}), 202
+    except Exception as e:
+        return {"error": str(e), "type": type(e).__name__}, 500
 
 @app.get("/tasks/<task_id>")
 def task_status(task_id: str):
@@ -34,7 +56,7 @@ def task_status(task_id: str):
     Принимает ID задачи.
     Возвращает статус задачи и ссылку на обработанный файл, если задача выполнена
     """
-    result = celery.AsyncResult(task_id, app=celery)
+    result = get_task(task_id)
     status = result.status
 
     payload = {"task_id": task_id, "status": status}
@@ -53,16 +75,18 @@ def get_processed(task_id: str):
     Принимает ID задачи.
     Возвращает обработанный файл.
     """
-    result = celery.AsyncResult(task_id, app=celery)
+    result = get_task(task_id)
     if result.status != "SUCCESS":
         return jsonify({"error": "Задача ещё не выполнена или не существует"}), 404
-
-    image_bytes = base64.b64decode(result.result)
+    if result.result is None:
+        return jsonify({"error": "Задача выполнена без результата"}), 500
+    image_bytes = result.result if isinstance(result.result, bytes) else base64.b64decode(result.result)
     # Определяем MIME по сигнатуре байтов, как в upscale.py.
     is_png = image_bytes[:8] == b"\x89PNG\r\n\x1a\n"
-    mime = "image/png" if is_png else "image/jpeg"
+    if is_png:
+        mime = "image/png"
+    elif image_bytes[:2] == b"\xff\xd8":
+        mime = "image/jpeg"
+    else:
+        return jsonify({"error": "Результат задачи не является изображением"}), 500
     return send_file(BytesIO(image_bytes), mimetype=mime)
-
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
