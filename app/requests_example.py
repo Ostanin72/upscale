@@ -7,6 +7,7 @@ import requests
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 
+
 def upscale_image(
         api_url: str,
         image_rel_path: str,
@@ -55,7 +56,7 @@ def wait_for_result(
             return f"{api_url.rstrip('/')}{payload['image']}"
 
             # чтобы не сохранять файлы изображений на диск возвращаем байты,
-            # которые в дальнейшем можно использовать для передачи, сохранения в БД
+            # которые в дальнейшем можно использовать для передачи
             # или выводе на HTML-страницу
             # r = requests.get(f"{api_url.rstrip('/')}/processed/{task_id}")
             # result_bytes = r.content
@@ -63,7 +64,9 @@ def wait_for_result(
             # return result_bytes
 
         if status == "FAILURE":
-            raise RuntimeError(f"Задача упала: {payload.get('error', 'без деталей')}")
+            raise RuntimeError(
+                f"Задача упала: {payload.get('error', 'без деталей')}"
+            )
 
         time.sleep(poll_interval)
 

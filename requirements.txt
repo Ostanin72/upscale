@@ -7,6 +7,7 @@ opencv-contrib-python==4.10.0.84
 gunicorn==27.0.1
 packaging==26.4
 pymongo==4.20.2
+pytest==9.2.0
 requests==2.34.2
 nanoid==2.0.0
 pymongo==4.20.2

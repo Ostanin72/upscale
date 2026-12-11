@@ -1,12 +1,13 @@
 # app/upscale.py
+import os
 import cv2
 import numpy as np
 from cv2 import dnn_superres
 
-# Модель загружается один раз при импорте модуля, а не при каждом вызове upscale.
-# Если файла нет — упадём сразу с понятной ошибкой, а не молча в рантайме.
-import os
-_MODEL_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models", "EDSR_x2.pb")
+
+_MODEL_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(__file__)), "models", "EDSR_x2.pb"
+)
 
 _scaler = dnn_superres.DnnSuperResImpl_create()
 _scaler.readModel(_MODEL_PATH)
@@ -17,14 +18,17 @@ def upscale(image_bytes: bytes) -> bytes:
     """
     Апскейл изображения из байтов в байты. На диск ничего не пишет.
 
-    :param image_bytes: исходное изображение (PNG/JPEG/...), прочитанное в память
+    :param image_bytes: исходное изображение (PNG/JPEG), прочитанное в память
     :return: обработанное изображение в том же формате (байты)
     :raises ValueError: если байты не удалось декодировать как изображение
     """
     arr = np.frombuffer(image_bytes, dtype=np.uint8)
     image = cv2.imdecode(arr, cv2.IMREAD_UNCHANGED)
     if image is None:
-        raise ValueError("Не удалось декодировать изображение: передан не файл изображения или битые данные")
+        raise ValueError(
+            "Не удалось декодировать изображение:"
+            " передан не файл изображения или битые данные"
+        )
 
     result = _scaler.upsample(image)
 

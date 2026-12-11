@@ -3,7 +3,6 @@ import base64
 
 import pymongo
 from bson import ObjectId
-from cachetools import cached
 from celery import Celery
 from celery.result import AsyncResult
 from gridfs import GridFS
@@ -39,7 +38,9 @@ def get_fs() -> GridFS:
 
 @celery_app.task
 def upscale_task(image_id: str) -> str:
-    """Фоновая задача: читает изображение из GridFS, апскейлит, возвращает base64."""
+    """
+    Фоновая задача: читает изображение из GridFS, апскейлит, возвращает base64.
+    """
     fs = get_fs()
     grid_out = fs.get(ObjectId(image_id))
     image_bytes = grid_out.read()
